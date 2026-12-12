@@ -17,5 +17,13 @@ services:
       timeout: 3s
       retries: 10
 
+  # Single-node Kafka in KRaft mode (no ZooKeeper). The image's default config
+  # advertises localhost:9092, which is what services running on the host need.
+  kafka:
+    image: apache/kafka:3.8.1
+    container_name: ewallet-kafka
+    ports:
+      - "9092:9092"
+
 volumes:
   postgres-data:
