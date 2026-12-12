@@ -48,20 +48,23 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public List<Notification> listForAccount(UUID accountId) {
-        return notifications.findTop50ByAccountIdOrderByCreatedAtDesc(accountId);
+    public List<Notification> listForUser(String userId) {
+        return notifications.findTop50ByOwnerIdOrderByCreatedAtDesc(userId);
     }
 
     private List<Notification> notificationsFor(TransferEvent event) {
         String amount = format(event.amount(), event.currency());
         return switch (event.eventType()) {
             case TransferEvent.TRANSFER_COMPLETED -> List.of(
-                    new Notification(event.sourceAccountId(), event.transferId(), NotificationType.TRANSFER_SENT,
+                    new Notification(event.initiatedBy(), event.sourceAccountId(), event.transferId(),
+                            NotificationType.TRANSFER_SENT,
                             "You sent " + amount + " to account " + shortId(event.targetAccountId()) + "."),
-                    new Notification(event.targetAccountId(), event.transferId(), NotificationType.TRANSFER_RECEIVED,
+                    new Notification(event.targetOwnerId(), event.targetAccountId(), event.transferId(),
+                            NotificationType.TRANSFER_RECEIVED,
                             "You received " + amount + " from account " + shortId(event.sourceAccountId()) + "."));
             case TransferEvent.TRANSFER_FAILED -> List.of(
-                    new Notification(event.sourceAccountId(), event.transferId(), NotificationType.TRANSFER_FAILED,
+                    new Notification(event.initiatedBy(), event.sourceAccountId(), event.transferId(),
+                            NotificationType.TRANSFER_FAILED,
                             "Your transfer of " + amount + " to account " + shortId(event.targetAccountId())
                                     + " failed: " + event.failureReason()));
             default -> {

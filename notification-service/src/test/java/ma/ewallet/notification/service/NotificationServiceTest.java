@@ -52,10 +52,11 @@ class NotificationServiceTest {
         assertThat(service.handle(event)).isTrue();
 
         verify(notifications).saveAll(saved.capture());
-        assertThat(saved.getValue()).extracting(Notification::getAccountId, Notification::getType)
+        assertThat(saved.getValue()).extracting(Notification::getOwnerId, Notification::getAccountId,
+                        Notification::getType)
                 .containsExactly(
-                        tuple(source, NotificationType.TRANSFER_SENT),
-                        tuple(target, NotificationType.TRANSFER_RECEIVED));
+                        tuple("user-1", source, NotificationType.TRANSFER_SENT),
+                        tuple("user-2", target, NotificationType.TRANSFER_RECEIVED));
         assertThat(saved.getValue().get(0).getMessage()).isEqualTo("You sent 40.00 MAD to account 22222222.");
         assertThat(saved.getValue().get(1).getMessage()).isEqualTo("You received 40.00 MAD from account 11111111.");
         verify(processedEvents).save(any(ProcessedEvent.class));
@@ -70,6 +71,7 @@ class NotificationServiceTest {
 
         verify(notifications).saveAll(saved.capture());
         assertThat(saved.getValue()).singleElement().satisfies(notification -> {
+            assertThat(notification.getOwnerId()).isEqualTo("user-1");
             assertThat(notification.getAccountId()).isEqualTo(source);
             assertThat(notification.getType()).isEqualTo(NotificationType.TRANSFER_FAILED);
             assertThat(notification.getMessage()).endsWith("failed: Insufficient funds");
@@ -100,7 +102,7 @@ class NotificationServiceTest {
     }
 
     private TransferEvent event(String type, String currency, String failureReason) {
-        return new TransferEvent(UUID.randomUUID(), type, UUID.randomUUID(), source, target,
+        return new TransferEvent(UUID.randomUUID(), type, UUID.randomUUID(), "user-1", "user-2", source, target,
                 new BigDecimal("40.00"), currency, failureReason, Instant.now());
     }
 }
