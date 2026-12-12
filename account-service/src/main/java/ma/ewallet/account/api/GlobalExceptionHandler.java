@@ -1,6 +1,8 @@
 package ma.ewallet.account.api;
 
 import ma.ewallet.account.domain.AccountNotActiveException;
+import ma.ewallet.account.domain.CurrencyMismatchException;
+import ma.ewallet.account.domain.InvalidTransferException;
 import ma.ewallet.account.domain.AccountNotFoundException;
 import ma.ewallet.account.domain.InsufficientFundsException;
 import ma.ewallet.account.domain.InvalidAmountException;
@@ -46,6 +48,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(InvalidAmountException.class)
     public ProblemDetail handleInvalidAmount(InvalidAmountException ex) {
         return problem(HttpStatus.BAD_REQUEST, "Invalid amount", ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidTransferException.class)
+    public ProblemDetail handleInvalidTransfer(InvalidTransferException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid transfer", ex.getMessage());
+    }
+
+    @ExceptionHandler(CurrencyMismatchException.class)
+    public ProblemDetail handleCurrencyMismatch(CurrencyMismatchException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Currency mismatch", ex.getMessage());
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)

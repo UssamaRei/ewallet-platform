@@ -21,9 +21,12 @@
     <properties>
         <java.version>21</java.version>
         <springdoc.version>2.6.0</springdoc.version>
+        <!-- 1.21.4+ is needed for Docker Engine 29 (it dropped the old API version) -->
+        <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 
     <modules>
         <module>account-service</module>
+        <module>transfer-service</module>
     </modules>
 </project>
