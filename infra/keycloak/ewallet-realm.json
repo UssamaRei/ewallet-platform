@@ -1,0 +1,86 @@
+{
+  "realm": "ewallet",
+  "enabled": true,
+  "displayName": "E-Wallet",
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      { "name": "offline_access" },
+      { "name": "uma_authorization" },
+      { "name": "user", "description": "Wallet customer" },
+      { "name": "admin", "description": "Back-office: can see and reactivate any account" },
+      { "name": "transfer-poster", "description": "Service role: may call account-service's internal transfer API" },
+      {
+        "name": "default-roles-ewallet",
+        "description": "Given to every user, including self-registered ones",
+        "composite": true,
+        "composites": { "realm": ["offline_access", "uma_authorization", "user"] }
+      }
+    ]
+  },
+  "defaultRole": { "name": "default-roles-ewallet" },
+  "clients": [
+    {
+      "clientId": "ewallet-web",
+      "name": "E-Wallet web app",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:4200/*"],
+      "webOrigins": ["http://localhost:4200"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*"
+      }
+    },
+    {
+      "clientId": "transfer-service",
+      "name": "transfer-service (service to service)",
+      "publicClient": false,
+      "secret": "transfer-service-dev-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    }
+  ],
+  "users": [
+    {
+      "username": "oussama",
+      "enabled": true,
+      "email": "oussama@ewallet.local",
+      "emailVerified": true,
+      "firstName": "Oussama",
+      "lastName": "Sina",
+      "credentials": [{ "type": "password", "value": "demo123", "temporary": false }],
+      "realmRoles": ["default-roles-ewallet"]
+    },
+    {
+      "username": "sara",
+      "enabled": true,
+      "email": "sara@ewallet.local",
+      "emailVerified": true,
+      "firstName": "Sara",
+      "lastName": "Amrani",
+      "credentials": [{ "type": "password", "value": "demo123", "temporary": false }],
+      "realmRoles": ["default-roles-ewallet"]
+    },
+    {
+      "username": "backoffice",
+      "enabled": true,
+      "email": "backoffice@ewallet.local",
+      "emailVerified": true,
+      "firstName": "Back",
+      "lastName": "Office",
+      "credentials": [{ "type": "password", "value": "demo123", "temporary": false }],
+      "realmRoles": ["default-roles-ewallet", "admin"]
+    },
+    {
+      "username": "service-account-transfer-service",
+      "enabled": true,
+      "serviceAccountClientId": "transfer-service",
+      "realmRoles": ["transfer-poster"]
+    }
+  ]
+}
