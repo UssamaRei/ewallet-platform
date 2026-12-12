@@ -27,7 +27,7 @@ and get notified. Built with Java 21, Spring Boot, Angular, Kafka and Keycloak, 
 
 - [x] **Stage 1**: account-service (REST API, validation, Flyway, error handling, tests)
 - [x] **Stage 2**: transfer-service (idempotent transfers, outbox, Kafka events)
-- [ ] **Stage 3**: notification-service (Kafka consumer)
+- [x] **Stage 3**: notification-service (Kafka consumer)
 - [ ] **Stage 4**: API gateway + Keycloak security
 - [ ] **Stage 5**: Angular front end
 - [ ] **Stage 6**: Docker images, GitHub Actions CI, Prometheus/Grafana
@@ -45,11 +45,16 @@ docker compose up -d
 mvn test
 
 # 3. Start the services, each in its own terminal
-mvn -pl account-service spring-boot:run     # http://localhost:8081
-mvn -pl transfer-service spring-boot:run    # http://localhost:8082
+mvn -pl account-service spring-boot:run       # http://localhost:8081
+mvn -pl transfer-service spring-boot:run      # http://localhost:8082
+mvn -pl notification-service spring-boot:run  # http://localhost:8083
 ```
 
-API docs: http://localhost:8081/swagger-ui.html and http://localhost:8082/swagger-ui.html
+API docs: `/swagger-ui.html` on each port.
+
+> The databases are created by `infra/postgres/init.sql` the first time the PostgreSQL volume
+> starts. If your volume is older than a service, create its database by hand, for example:
+> `docker exec ewallet-postgres psql -U ewallet -c "CREATE DATABASE notification_db;"`
 
 ### Try it
 
@@ -72,6 +77,9 @@ curl -X POST http://localhost:8082/api/v1/transfers \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: my-first-transfer" \
   -d '{"sourceAccountId": "ACCOUNT_1", "targetAccountId": "ACCOUNT_2", "amount": 40.00}'
+
+# See the notifications of each account
+curl "http://localhost:8083/api/v1/notifications?accountId=ACCOUNT_2"
 
 # Watch the events published to Kafka
 docker exec ewallet-kafka /opt/kafka/bin/kafka-console-consumer.sh \
@@ -104,6 +112,15 @@ It stays `PENDING` only while account-service is unreachable, and a background j
 Errors use the RFC 7807 `application/problem+json` format in both services: 400 validation,
 404 not found, 409 frozen account or concurrent update, 422 insufficient funds or reused idempotency key.
 
+## notification-service API
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/v1/notifications?accountId=` | The 50 latest notifications of an account, newest first |
+
+It consumes `transfer-events`: a completed transfer notifies the sender and the receiver,
+a failed one notifies the sender with the reason.
+
 ## How a transfer stays correct
 
 - **Idempotency key**: the client sends an `Idempotency-Key` header. It is a unique column in
@@ -121,3 +138,9 @@ Errors use the RFC 7807 `application/problem+json` format in both services: 400 
   at-least-once, so consumers deduplicate on `eventId`.
 - **No transaction across the network**: the HTTP call to account-service happens between two
   short database transactions, never inside one.
+- **Idempotent consumer**: notification-service saves the notifications and the event's `eventId`
+  (in `processed_events`) in one transaction, and the Kafka offset is committed only after that.
+  A redelivered event is recognised and skipped, so nobody is notified twice.
+- **Retries and dead-letter topic**: an event that fails is retried 3 times, 1 second apart, then
+  sent to `transfer-events.DLT` so it does not block the events behind it. Malformed events go
+  there directly, since retrying cannot fix them.
