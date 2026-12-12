@@ -5,8 +5,12 @@ import ma.ewallet.account.api.AccountDtos.AccountResponse;
 import ma.ewallet.account.api.AccountDtos.MoneyRequest;
 import ma.ewallet.account.api.AccountDtos.OpenAccountRequest;
 import ma.ewallet.account.domain.Account;
+import ma.ewallet.account.security.CurrentUser;
 import ma.ewallet.account.service.AccountService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,8 +35,10 @@ public class AccountController {
     }
 
     @PostMapping
-    public ResponseEntity<AccountResponse> open(@Valid @RequestBody OpenAccountRequest request) {
-        Account account = accountService.open(request.ownerId(), request.ownerName(), request.currency());
+    public ResponseEntity<AccountResponse> open(@AuthenticationPrincipal Jwt jwt,
+                                                @Valid @RequestBody(required = false) OpenAccountRequest request) {
+        String currency = request == null ? null : request.currency();
+        Account account = accountService.open(CurrentUser.from(jwt), currency);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(account.getId())
@@ -41,25 +47,32 @@ public class AccountController {
     }
 
     @GetMapping("/{id}")
-    public AccountResponse get(@PathVariable UUID id) {
-        return AccountResponse.from(accountService.get(id));
+    public AccountResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return AccountResponse.from(accountService.get(CurrentUser.from(jwt), id));
     }
 
+    /** The caller's own accounts. Admins may pass {@code ownerId} to see someone else's. */
     @GetMapping
-    public List<AccountResponse> listByOwner(@RequestParam String ownerId) {
-        return accountService.listByOwner(ownerId).stream()
+    public List<AccountResponse> list(@AuthenticationPrincipal Jwt jwt,
+                                      @RequestParam(required = false) String ownerId) {
+        CurrentUser user = CurrentUser.from(jwt);
+        if (ownerId != null && !ownerId.equals(user.id()) && !user.admin()) {
+            throw new AccessDeniedException("Only an admin can list another user's accounts");
+        }
+        return accountService.listByOwner(ownerId == null ? user.id() : ownerId).stream()
                 .map(AccountResponse::from)
                 .toList();
     }
 
     @PostMapping("/{id}/deposits")
-    public AccountResponse deposit(@PathVariable UUID id, @Valid @RequestBody MoneyRequest request) {
-        return AccountResponse.from(accountService.deposit(id, request.amount()));
+    public AccountResponse deposit(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                   @Valid @RequestBody MoneyRequest request) {
+        return AccountResponse.from(accountService.deposit(CurrentUser.from(jwt), id, request.amount()));
     }
 
     @PostMapping("/{id}/freeze")
-    public AccountResponse freeze(@PathVariable UUID id) {
-        return AccountResponse.from(accountService.freeze(id));
+    public AccountResponse freeze(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return AccountResponse.from(accountService.freeze(CurrentUser.from(jwt), id));
     }
 
     @PostMapping("/{id}/activate")

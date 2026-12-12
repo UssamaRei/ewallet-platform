@@ -1,5 +1,6 @@
 package ma.ewallet.account.api;
 
+import ma.ewallet.account.domain.AccountAccessDeniedException;
 import ma.ewallet.account.domain.AccountNotActiveException;
 import ma.ewallet.account.domain.CurrencyMismatchException;
 import ma.ewallet.account.domain.InvalidTransferException;
@@ -12,6 +13,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -33,6 +35,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AccountNotFoundException.class)
     public ProblemDetail handleNotFound(AccountNotFoundException ex) {
         return problem(HttpStatus.NOT_FOUND, "Account not found", ex.getMessage());
+    }
+
+    @ExceptionHandler({AccountAccessDeniedException.class, AccessDeniedException.class})
+    public ProblemDetail handleAccessDenied(RuntimeException ex) {
+        return problem(HttpStatus.FORBIDDEN, "Access denied", ex.getMessage());
     }
 
     @ExceptionHandler(InsufficientFundsException.class)

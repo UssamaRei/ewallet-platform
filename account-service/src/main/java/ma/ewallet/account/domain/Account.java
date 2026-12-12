@@ -100,6 +100,10 @@ public class Account {
         status = AccountStatus.ACTIVE;
     }
 
+    public boolean isOwnedBy(String userId) {
+        return ownerId.equals(userId);
+    }
+
     private void requireActive() {
         if (status != AccountStatus.ACTIVE) {
             throw new AccountNotActiveException(id, status);

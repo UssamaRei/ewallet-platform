@@ -2,10 +2,8 @@ package ma.ewallet.account.api;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 import ma.ewallet.account.domain.Account;
 import ma.ewallet.account.domain.AccountStatus;
 
@@ -18,9 +16,8 @@ public final class AccountDtos {
     private AccountDtos() {
     }
 
+    /** The owner is the logged-in user; only the currency can be chosen (MAD if omitted). */
     public record OpenAccountRequest(
-            @NotBlank @Size(max = 64) String ownerId,
-            @NotBlank @Size(max = 100) String ownerName,
             @Pattern(regexp = "[A-Z]{3}", message = "must be a 3-letter ISO code, e.g. MAD") String currency) {
     }
 
