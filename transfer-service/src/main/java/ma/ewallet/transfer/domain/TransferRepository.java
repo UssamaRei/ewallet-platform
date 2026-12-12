@@ -9,10 +9,11 @@ import java.util.UUID;
 
 public interface TransferRepository extends JpaRepository<Transfer, UUID> {
 
-    Optional<Transfer> findByIdempotencyKey(String idempotencyKey);
+    Optional<Transfer> findByInitiatedByAndIdempotencyKey(String initiatedBy, String idempotencyKey);
 
-    List<Transfer> findBySourceAccountIdOrTargetAccountIdOrderByCreatedAtDesc(UUID sourceAccountId,
-                                                                             UUID targetAccountId);
+    /** Transfers a user sent or received, newest first. */
+    List<Transfer> findTop100ByInitiatedByOrTargetOwnerIdOrderByCreatedAtDesc(String initiatedBy,
+                                                                              String targetOwnerId);
 
     List<Transfer> findTop50ByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(TransferStatus status,
                                                                           Instant createdBefore);

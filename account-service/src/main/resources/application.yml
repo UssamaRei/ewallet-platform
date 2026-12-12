@@ -14,6 +14,12 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Tokens must be signed by this Keycloak realm (keys are fetched from it on first use).
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/ewallet}
 
 management:
   endpoints:

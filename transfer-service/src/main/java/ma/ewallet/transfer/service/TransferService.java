@@ -11,6 +11,7 @@ import ma.ewallet.transfer.domain.OutboxEventRepository;
 import ma.ewallet.transfer.domain.Transfer;
 import ma.ewallet.transfer.domain.TransferNotFoundException;
 import ma.ewallet.transfer.domain.TransferRepository;
+import ma.ewallet.transfer.security.CurrentUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -53,18 +54,23 @@ public class TransferService {
         this.objectMapper = objectMapper;
     }
 
-    public TransferResult create(String idempotencyKey, UUID sourceId, UUID targetId, BigDecimal amount) {
-        var existing = transfers.findByIdempotencyKey(idempotencyKey);
+    /**
+     * @param userId the logged-in user; account-service checks that they own the source account
+     */
+    public TransferResult create(String userId, String idempotencyKey, UUID sourceId, UUID targetId,
+                                 BigDecimal amount) {
+        var existing = transfers.findByInitiatedByAndIdempotencyKey(userId, idempotencyKey);
         if (existing.isPresent()) {
             return replay(existing.get(), idempotencyKey, sourceId, targetId, amount);
         }
 
-        Transfer transfer = Transfer.request(idempotencyKey, sourceId, targetId, amount);
+        Transfer transfer = Transfer.request(userId, idempotencyKey, sourceId, targetId, amount);
         try {
             transaction.executeWithoutResult(status -> transfers.saveAndFlush(transfer));
         } catch (DataIntegrityViolationException e) {
             // A concurrent request with the same key inserted first: behave like a retry of it.
-            Transfer winner = transfers.findByIdempotencyKey(idempotencyKey).orElseThrow(() -> e);
+            Transfer winner = transfers.findByInitiatedByAndIdempotencyKey(userId, idempotencyKey)
+                    .orElseThrow(() -> e);
             return replay(winner, idempotencyKey, sourceId, targetId, amount);
         }
         return new TransferResult(process(transfer.getId()), true);
@@ -93,12 +99,22 @@ public class TransferService {
         }
     }
 
-    public Transfer get(UUID transferId) {
-        return transfers.findById(transferId).orElseThrow(() -> new TransferNotFoundException(transferId));
+    /** A transfer the user sent or received (admins see all). Others get a 404, as if it did not exist. */
+    public Transfer get(CurrentUser user, UUID transferId) {
+        Transfer transfer = get(transferId);
+        if (!transfer.isVisibleTo(user.id(), user.admin())) {
+            throw new TransferNotFoundException(transferId);
+        }
+        return transfer;
     }
 
-    public List<Transfer> listByAccount(UUID accountId) {
-        return transfers.findBySourceAccountIdOrTargetAccountIdOrderByCreatedAtDesc(accountId, accountId);
+    /** The 100 latest transfers the user sent or received. */
+    public List<Transfer> listForUser(String userId) {
+        return transfers.findTop100ByInitiatedByOrTargetOwnerIdOrderByCreatedAtDesc(userId, userId);
+    }
+
+    private Transfer get(UUID transferId) {
+        return transfers.findById(transferId).orElseThrow(() -> new TransferNotFoundException(transferId));
     }
 
     private TransferResult replay(Transfer transfer, String idempotencyKey,
@@ -116,7 +132,7 @@ public class TransferService {
             return transfer;
         }
         switch (result) {
-            case PostingResult.Posted posted -> transfer.complete(posted.currency());
+            case PostingResult.Posted posted -> transfer.complete(posted.currency(), posted.targetOwnerId());
             case PostingResult.Rejected rejected -> transfer.fail(rejected.reason());
         }
         TransferEvent event = TransferEvent.of(UUID.randomUUID(), transfer);

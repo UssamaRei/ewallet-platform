@@ -1,6 +1,7 @@
 package ma.ewallet.account.service;
 
 import ma.ewallet.account.domain.Account;
+import ma.ewallet.account.domain.AccountAccessDeniedException;
 import ma.ewallet.account.domain.AccountNotFoundException;
 import ma.ewallet.account.domain.AccountRepository;
 import ma.ewallet.account.domain.CurrencyMismatchException;
@@ -8,6 +9,7 @@ import ma.ewallet.account.domain.InsufficientFundsException;
 import ma.ewallet.account.domain.InvalidTransferException;
 import ma.ewallet.account.domain.TransferPosting;
 import ma.ewallet.account.domain.TransferPostingRepository;
+import ma.ewallet.account.service.TransferPostingService.PostedTransfer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,11 +59,12 @@ class TransferPostingServiceTest {
         when(postingRepository.findById(transferId)).thenReturn(Optional.empty());
         when(postingRepository.save(any(TransferPosting.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        TransferPosting posting = service.post(transferId, source.getId(), target.getId(), new BigDecimal("40"));
+        PostedTransfer posted = service.post(transferId, "user-1", source.getId(), target.getId(), new BigDecimal("40"));
 
         assertThat(source.getBalance()).isEqualByComparingTo("60.00");
         assertThat(target.getBalance()).isEqualByComparingTo("40.00");
-        assertThat(posting.getCurrency()).isEqualTo("MAD");
+        assertThat(posted.currency()).isEqualTo("MAD");
+        assertThat(posted.targetOwnerId()).isEqualTo("user-2");
     }
 
     @Test
@@ -71,9 +74,9 @@ class TransferPostingServiceTest {
         when(accountRepository.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(source, target));
         when(postingRepository.findById(transferId)).thenReturn(Optional.of(alreadyPosted));
 
-        TransferPosting posting = service.post(transferId, source.getId(), target.getId(), new BigDecimal("40"));
+        PostedTransfer posted = service.post(transferId, "user-1", source.getId(), target.getId(), new BigDecimal("40"));
 
-        assertThat(posting).isSameAs(alreadyPosted);
+        assertThat(posted.currency()).isEqualTo("MAD");
         assertThat(source.getBalance()).isEqualByComparingTo("100.00");
         verify(postingRepository, never()).save(any());
     }
@@ -85,13 +88,22 @@ class TransferPostingServiceTest {
         when(accountRepository.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(source, target));
         when(postingRepository.findById(transferId)).thenReturn(Optional.of(alreadyPosted));
 
-        assertThatThrownBy(() -> service.post(transferId, source.getId(), target.getId(), new BigDecimal("41")))
+        assertThatThrownBy(() -> service.post(transferId, "user-1", source.getId(), target.getId(), new BigDecimal("41")))
                 .isInstanceOf(InvalidTransferException.class);
     }
 
     @Test
+    void onlyTheOwnerCanSendFromTheSourceAccount() {
+        when(accountRepository.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(source, target));
+
+        assertThatThrownBy(() -> service.post(transferId, "user-2", source.getId(), target.getId(), BigDecimal.TEN))
+                .isInstanceOf(AccountAccessDeniedException.class);
+        assertThat(source.getBalance()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
     void transferToTheSameAccountIsRejected() {
-        assertThatThrownBy(() -> service.post(transferId, source.getId(), source.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.post(transferId, "user-1", source.getId(), source.getId(), BigDecimal.TEN))
                 .isInstanceOf(InvalidTransferException.class);
     }
 
@@ -99,7 +111,7 @@ class TransferPostingServiceTest {
     void unknownAccountIsRejected() {
         when(accountRepository.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(source));
 
-        assertThatThrownBy(() -> service.post(transferId, source.getId(), target.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.post(transferId, "user-1", source.getId(), target.getId(), BigDecimal.TEN))
                 .isInstanceOf(AccountNotFoundException.class);
     }
 
@@ -108,7 +120,7 @@ class TransferPostingServiceTest {
         when(accountRepository.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(source, target));
         when(postingRepository.findById(transferId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.post(transferId, source.getId(), target.getId(), new BigDecimal("100.01")))
+        assertThatThrownBy(() -> service.post(transferId, "user-1", source.getId(), target.getId(), new BigDecimal("100.01")))
                 .isInstanceOf(InsufficientFundsException.class);
         assertThat(target.getBalance()).isEqualByComparingTo("0.00");
     }
@@ -119,7 +131,7 @@ class TransferPostingServiceTest {
         when(accountRepository.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(source, euroAccount));
         when(postingRepository.findById(transferId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.post(transferId, source.getId(), euroAccount.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.post(transferId, "user-1", source.getId(), euroAccount.getId(), BigDecimal.TEN))
                 .isInstanceOf(CurrencyMismatchException.class);
     }
 }

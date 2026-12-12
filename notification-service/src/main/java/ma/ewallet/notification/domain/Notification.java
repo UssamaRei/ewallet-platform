@@ -18,6 +18,10 @@ public class Notification {
     @Id
     private UUID id;
 
+    /** Keycloak id of the user to notify. */
+    @Column(name = "owner_id", length = 64)
+    private String ownerId;
+
     @Column(name = "account_id", nullable = false)
     private UUID accountId;
 
@@ -38,8 +42,9 @@ public class Notification {
         // for JPA
     }
 
-    public Notification(UUID accountId, UUID transferId, NotificationType type, String message) {
+    public Notification(String ownerId, UUID accountId, UUID transferId, NotificationType type, String message) {
         this.id = UUID.randomUUID();
+        this.ownerId = ownerId;
         this.accountId = accountId;
         this.transferId = transferId;
         this.type = type;
@@ -49,6 +54,10 @@ public class Notification {
 
     public UUID getId() {
         return id;
+    }
+
+    public String getOwnerId() {
+        return ownerId;
     }
 
     public UUID getAccountId() {

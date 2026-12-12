@@ -14,7 +14,7 @@ class TransferEventTest {
     @Test
     void completeEventIsValid() {
         TransferEvent event = new TransferEvent(UUID.randomUUID(), TransferEvent.TRANSFER_COMPLETED,
-                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN, "MAD", null, Instant.now());
+                UUID.randomUUID(), "user-1", "user-2", UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN, "MAD", null, Instant.now());
 
         assertThatCode(event::validate).doesNotThrowAnyException();
     }
@@ -22,7 +22,7 @@ class TransferEventTest {
     @Test
     void eventWithoutIdIsInvalid() {
         TransferEvent event = new TransferEvent(null, TransferEvent.TRANSFER_COMPLETED,
-                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN, "MAD", null, Instant.now());
+                UUID.randomUUID(), "user-1", "user-2", UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN, "MAD", null, Instant.now());
 
         assertThatThrownBy(event::validate).isInstanceOf(InvalidEventException.class);
     }

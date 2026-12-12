@@ -3,6 +3,7 @@ package ma.ewallet.account;
 import ma.ewallet.account.domain.Account;
 import ma.ewallet.account.domain.AccountRepository;
 import ma.ewallet.account.domain.InsufficientFundsException;
+import ma.ewallet.account.security.CurrentUser;
 import ma.ewallet.account.service.AccountService;
 import ma.ewallet.account.service.TransferPostingService;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,8 @@ class TransferPostingIntegrationTest {
     @ServiceConnection
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
+    private static final String OWNER = "user-1";
+
     @Autowired
     private AccountService accountService;
 
@@ -48,8 +51,8 @@ class TransferPostingIntegrationTest {
         Account target = openAccountWith("0.00");
         UUID transferId = UUID.randomUUID();
 
-        postingService.post(transferId, source.getId(), target.getId(), new BigDecimal("30.00"));
-        postingService.post(transferId, source.getId(), target.getId(), new BigDecimal("30.00"));
+        postingService.post(transferId, OWNER, source.getId(), target.getId(), new BigDecimal("30.00"));
+        postingService.post(transferId, OWNER, source.getId(), target.getId(), new BigDecimal("30.00"));
 
         assertThat(balanceOf(source)).isEqualByComparingTo("70.00");
         assertThat(balanceOf(target)).isEqualByComparingTo("30.00");
@@ -65,7 +68,7 @@ class TransferPostingIntegrationTest {
         for (int i = 0; i < 10; i++) {
             transfers.add(() -> {
                 try {
-                    postingService.post(UUID.randomUUID(), source.getId(), target.getId(), new BigDecimal("30.00"));
+                    postingService.post(UUID.randomUUID(), OWNER, source.getId(), target.getId(), new BigDecimal("30.00"));
                     return true;
                 } catch (InsufficientFundsException e) {
                     return false;
@@ -90,10 +93,10 @@ class TransferPostingIntegrationTest {
     }
 
     private Account openAccountWith(String balance) {
-        Account account = accountService.open("user-" + UUID.randomUUID(), "Test User", null);
+        Account account = accountService.open(new CurrentUser(OWNER, "Test User", false), null);
         BigDecimal amount = new BigDecimal(balance);
         if (amount.signum() > 0) {
-            accountService.deposit(account.getId(), amount);
+            accountService.deposit(new CurrentUser(OWNER, "Test User", false), account.getId(), amount);
         }
         return account;
     }

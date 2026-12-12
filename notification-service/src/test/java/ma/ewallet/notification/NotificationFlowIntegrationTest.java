@@ -58,13 +58,14 @@ class NotificationFlowIntegrationTest {
     @Test
     void completedTransferCreatesTwoNotificationsEvenIfDeliveredTwice() throws Exception {
         UUID eventId = UUID.randomUUID();
-        UUID source = UUID.randomUUID();
-        UUID target = UUID.randomUUID();
+        String sender = "user-" + UUID.randomUUID();
+        String receiver = "user-" + UUID.randomUUID();
         String payload = """
                 {"eventId": "%s", "eventType": "TransferCompleted", "transferId": "%s",
+                 "initiatedBy": "%s", "targetOwnerId": "%s",
                  "sourceAccountId": "%s", "targetAccountId": "%s", "amount": 40.00,
                  "currency": "MAD", "status": "COMPLETED", "occurredAt": "2026-12-12T10:00:00Z"}
-                """.formatted(eventId, UUID.randomUUID(), source, target);
+                """.formatted(eventId, UUID.randomUUID(), sender, receiver, UUID.randomUUID(), UUID.randomUUID());
 
         // At-least-once delivery: the same event can arrive twice.
         kafkaTemplate.send("transfer-events", eventId.toString(), payload).get();
@@ -73,10 +74,10 @@ class NotificationFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20)).until(() -> processedEvents.existsById(eventId));
         // Leave time for the duplicate to be consumed, then check it changed nothing.
         Thread.sleep(2000);
-        assertThat(notifications.findTop50ByAccountIdOrderByCreatedAtDesc(source))
+        assertThat(notifications.findTop50ByOwnerIdOrderByCreatedAtDesc(sender))
                 .singleElement()
                 .satisfies(n -> assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_SENT));
-        assertThat(notifications.findTop50ByAccountIdOrderByCreatedAtDesc(target))
+        assertThat(notifications.findTop50ByOwnerIdOrderByCreatedAtDesc(receiver))
                 .singleElement()
                 .satisfies(n -> assertThat(n.getMessage()).startsWith("You received 40.00 MAD"));
     }

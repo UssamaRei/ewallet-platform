@@ -29,7 +29,11 @@ public class Transfer {
     @Id
     private UUID id;
 
-    @Column(name = "idempotency_key", nullable = false, unique = true, length = 64)
+    /** Keycloak id of the user who asked for the transfer. Idempotency keys are unique per user. */
+    @Column(name = "initiated_by", nullable = false, length = 64)
+    private String initiatedBy;
+
+    @Column(name = "idempotency_key", nullable = false, length = 64)
     private String idempotencyKey;
 
     @Column(name = "source_account_id", nullable = false)
@@ -44,6 +48,10 @@ public class Transfer {
     /** Known once account-service has posted the transfer. */
     @Column(length = 3)
     private String currency;
+
+    /** Known once account-service has posted the transfer: used to notify the receiver. */
+    @Column(name = "target_owner_id", length = 64)
+    private String targetOwnerId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -65,8 +73,9 @@ public class Transfer {
         // for JPA
     }
 
-    public static Transfer request(String idempotencyKey, UUID sourceAccountId, UUID targetAccountId,
-                                   BigDecimal amount) {
+    public static Transfer request(String initiatedBy, String idempotencyKey, UUID sourceAccountId,
+                                   UUID targetAccountId, BigDecimal amount) {
+        Objects.requireNonNull(initiatedBy, "initiatedBy");
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > MAX_KEY_LENGTH) {
             throw new InvalidTransferException("Idempotency-Key must be 1 to " + MAX_KEY_LENGTH + " characters");
         }
@@ -83,6 +92,7 @@ public class Transfer {
         }
         Transfer transfer = new Transfer();
         transfer.id = UUID.randomUUID();
+        transfer.initiatedBy = initiatedBy;
         transfer.idempotencyKey = idempotencyKey;
         transfer.sourceAccountId = sourceAccountId;
         transfer.targetAccountId = targetAccountId;
@@ -101,9 +111,10 @@ public class Transfer {
                 && this.amount.compareTo(amount) == 0;
     }
 
-    public void complete(String currency) {
+    public void complete(String currency, String targetOwnerId) {
         requirePending();
         this.currency = Objects.requireNonNull(currency, "currency");
+        this.targetOwnerId = targetOwnerId;
         this.status = TransferStatus.COMPLETED;
         this.updatedAt = Instant.now();
     }
@@ -115,6 +126,11 @@ public class Transfer {
                 : reason.substring(0, MAX_REASON_LENGTH);
         this.status = TransferStatus.FAILED;
         this.updatedAt = Instant.now();
+    }
+
+    /** The sender, the receiver and admins may see a transfer. */
+    public boolean isVisibleTo(String userId, boolean admin) {
+        return admin || initiatedBy.equals(userId) || userId.equals(targetOwnerId);
     }
 
     public boolean isPending() {
@@ -129,6 +145,14 @@ public class Transfer {
 
     public UUID getId() {
         return id;
+    }
+
+    public String getInitiatedBy() {
+        return initiatedBy;
+    }
+
+    public String getTargetOwnerId() {
+        return targetOwnerId;
     }
 
     public String getIdempotencyKey() {

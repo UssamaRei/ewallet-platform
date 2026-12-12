@@ -1,6 +1,7 @@
 package ma.ewallet.account.service;
 
 import ma.ewallet.account.domain.Account;
+import ma.ewallet.account.domain.AccountAccessDeniedException;
 import ma.ewallet.account.domain.AccountNotFoundException;
 import ma.ewallet.account.domain.AccountRepository;
 import ma.ewallet.account.domain.CurrencyMismatchException;
@@ -33,12 +34,21 @@ public class TransferPostingService {
         this.postingRepository = postingRepository;
     }
 
+    /**
+     * @param initiatedBy the user who asked for the transfer: they must own the source account
+     */
     @Transactional
-    public TransferPosting post(UUID transferId, UUID sourceId, UUID targetId, BigDecimal amount) {
+    public PostedTransfer post(UUID transferId, String initiatedBy, UUID sourceId, UUID targetId,
+                                BigDecimal amount) {
         if (sourceId.equals(targetId)) {
             throw new InvalidTransferException("Source and target accounts must be different");
         }
         Map<UUID, Account> accounts = lockAccounts(sourceId, targetId);
+        Account source = accounts.get(sourceId);
+        Account target = accounts.get(targetId);
+        if (!source.isOwnedBy(initiatedBy)) {
+            throw new AccountAccessDeniedException(sourceId);
+        }
 
         // Checked after taking the locks: a concurrent retry of the same transfer waits above,
         // then sees the posting committed by the first request instead of applying it again.
@@ -48,18 +58,21 @@ public class TransferPostingService {
                 throw new InvalidTransferException(
                         "Transfer " + transferId + " was already posted with different details");
             }
-            return existing.get();
+            return new PostedTransfer(transferId, existing.get().getCurrency(),
+                    source.getOwnerId(), target.getOwnerId());
         }
 
-        Account source = accounts.get(sourceId);
-        Account target = accounts.get(targetId);
         if (!source.getCurrency().equals(target.getCurrency())) {
             throw new CurrencyMismatchException(source.getCurrency(), target.getCurrency());
         }
         source.debit(amount);
         target.credit(amount);
-        return postingRepository.save(
-                new TransferPosting(transferId, sourceId, targetId, amount, source.getCurrency()));
+        postingRepository.save(new TransferPosting(transferId, sourceId, targetId, amount, source.getCurrency()));
+        return new PostedTransfer(transferId, source.getCurrency(), source.getOwnerId(), target.getOwnerId());
+    }
+
+    /** What transfer-service needs back: the currency, and who to notify on each side. */
+    public record PostedTransfer(UUID transferId, String currency, String sourceOwnerId, String targetOwnerId) {
     }
 
     private Map<UUID, Account> lockAccounts(UUID sourceId, UUID targetId) {

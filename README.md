@@ -28,7 +28,7 @@ and get notified. Built with Java 21, Spring Boot, Angular, Kafka and Keycloak, 
 - [x] **Stage 1**: account-service (REST API, validation, Flyway, error handling, tests)
 - [x] **Stage 2**: transfer-service (idempotent transfers, outbox, Kafka events)
 - [x] **Stage 3**: notification-service (Kafka consumer)
-- [ ] **Stage 4**: API gateway + Keycloak security
+- [x] **Stage 4**: API gateway + Keycloak security
 - [ ] **Stage 5**: Angular front end
 - [ ] **Stage 6**: Docker images, GitHub Actions CI, Prometheus/Grafana
 - [ ] **Stage 7**: Kubernetes deployment (k3d locally, then a free cloud VM)
@@ -38,48 +38,63 @@ and get notified. Built with Java 21, Spring Boot, Angular, Kafka and Keycloak, 
 Requirements: Java 21, Maven 3.9+, Docker Desktop.
 
 ```bash
-# 1. Start PostgreSQL and Kafka
+# 1. Start PostgreSQL, Kafka and Keycloak (Keycloak takes ~30 s to start)
 docker compose up -d
 
 # 2. Run the tests (the integration tests start their own PostgreSQL/Kafka with Testcontainers)
 mvn test
 
-# 3. Start the services, each in its own terminal
+# 3. Start the services and the gateway, each in its own terminal
 mvn -pl account-service spring-boot:run       # http://localhost:8081
 mvn -pl transfer-service spring-boot:run      # http://localhost:8082
 mvn -pl notification-service spring-boot:run  # http://localhost:8083
+mvn -pl gateway spring-boot:run               # http://localhost:8080  <- the only public entry point
 ```
 
-API docs: `/swagger-ui.html` on each port.
+API docs: `/swagger-ui.html` on each service port. Keycloak admin console: http://localhost:8180
+(admin / admin).
 
 > The databases are created by `infra/postgres/init.sql` the first time the PostgreSQL volume
 > starts. If your volume is older than a service, create its database by hand, for example:
 > `docker exec ewallet-postgres psql -U ewallet -c "CREATE DATABASE notification_db;"`
 
+### Demo users (local development only)
+
+| User | Password | Roles |
+|---|---|---|
+| `oussama` | `demo123` | user |
+| `sara` | `demo123` | user |
+| `backoffice` | `demo123` | user, admin |
+
+They are imported from `infra/keycloak/ewallet-realm.json`, with the `ewallet-web` client
+(the future Angular app) and the `transfer-service` client (service-to-service calls).
+
 ### Try it
 
+Every call goes through the gateway with a Keycloak access token.
+
 ```bash
-# Open two accounts (note the "id" of each)
-curl -X POST http://localhost:8081/api/v1/accounts \
-  -H "Content-Type: application/json" \
-  -d '{"ownerId": "user-1", "ownerName": "Oussama Sina"}'
-curl -X POST http://localhost:8081/api/v1/accounts \
-  -H "Content-Type: application/json" \
-  -d '{"ownerId": "user-2", "ownerName": "Sara Amrani"}'
+# Log in (the password grant is enabled for local testing only; the web app will use the login page)
+TOKEN=$(curl -s -X POST http://localhost:8180/realms/ewallet/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=ewallet-web -d username=oussama -d password=demo123 \
+  | python -c "import sys, json; print(json.load(sys.stdin)['access_token'])")
 
-# Top up the first one
-curl -X POST http://localhost:8081/api/v1/accounts/ACCOUNT_1/deposits \
-  -H "Content-Type: application/json" \
-  -d '{"amount": 250.00}'
+# Open an account: the owner is the logged-in user (note the "id")
+curl -X POST http://localhost:8080/api/v1/accounts -H "Authorization: Bearer $TOKEN"
 
-# Send 40 MAD. Run it twice: the second call returns the same transfer, money moves once.
-curl -X POST http://localhost:8082/api/v1/transfers \
-  -H "Content-Type: application/json" \
+# Top it up
+curl -X POST http://localhost:8080/api/v1/accounts/ACCOUNT_1/deposits \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"amount": 250.00}'
+
+# Send 40 MAD to another user's account. Run it twice: same transfer, money moves once.
+curl -X POST http://localhost:8080/api/v1/transfers \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -H "Idempotency-Key: my-first-transfer" \
   -d '{"sourceAccountId": "ACCOUNT_1", "targetAccountId": "ACCOUNT_2", "amount": 40.00}'
 
-# See the notifications of each account
-curl "http://localhost:8083/api/v1/notifications?accountId=ACCOUNT_2"
+# My transfers and my notifications
+curl http://localhost:8080/api/v1/transfers -H "Authorization: Bearer $TOKEN"
+curl http://localhost:8080/api/v1/notifications -H "Authorization: Bearer $TOKEN"
 
 # Watch the events published to Kafka
 docker exec ewallet-kafka /opt/kafka/bin/kafka-console-consumer.sh \
@@ -88,38 +103,58 @@ docker exec ewallet-kafka /opt/kafka/bin/kafka-console-consumer.sh \
 
 ## account-service API
 
-| Method | Path | Description |
-|---|---|---|
-| POST | `/api/v1/accounts` | Open an account (currency defaults to MAD) |
-| GET | `/api/v1/accounts/{id}` | Get an account |
-| GET | `/api/v1/accounts?ownerId=` | List a user's accounts |
-| POST | `/api/v1/accounts/{id}/deposits` | Top up an account |
-| POST | `/api/v1/accounts/{id}/freeze` | Freeze an account |
-| POST | `/api/v1/accounts/{id}/activate` | Reactivate an account |
-| POST | `/internal/v1/transfer-postings` | Internal, for transfer-service: debit + credit in one transaction |
+| Method | Path | Who | Description |
+|---|---|---|---|
+| POST | `/api/v1/accounts` | user | Open an account for yourself (optional body `{"currency": "MAD"}`) |
+| GET | `/api/v1/accounts/{id}` | owner, admin | Get an account |
+| GET | `/api/v1/accounts` | user | Your accounts. Admins may add `?ownerId=` |
+| POST | `/api/v1/accounts/{id}/deposits` | owner, admin | Top up an account |
+| POST | `/api/v1/accounts/{id}/freeze` | owner, admin | Freeze an account |
+| POST | `/api/v1/accounts/{id}/activate` | admin | Reactivate an account |
+| POST | `/internal/v1/transfer-postings` | transfer-service | Debit + credit in one transaction (not routed by the gateway) |
 
 ## transfer-service API
 
-| Method | Path | Description |
-|---|---|---|
-| POST | `/api/v1/transfers` | Send money. Requires an `Idempotency-Key` header. 201 new, 200 replay |
-| GET | `/api/v1/transfers/{id}` | Get a transfer |
-| GET | `/api/v1/transfers?accountId=` | Transfers sent or received by an account, newest first |
+| Method | Path | Who | Description |
+|---|---|---|---|
+| POST | `/api/v1/transfers` | owner of the source account | Send money. Requires an `Idempotency-Key` header. 201 new, 200 replay |
+| GET | `/api/v1/transfers/{id}` | sender, receiver, admin | Get a transfer (404 for anyone else) |
+| GET | `/api/v1/transfers` | user | Your transfers, sent or received, newest first |
 
-A transfer ends `COMPLETED`, or `FAILED` with a reason (insufficient funds, frozen account...).
-It stays `PENDING` only while account-service is unreachable, and a background job finishes it.
+A transfer ends `COMPLETED`, or `FAILED` with a reason (insufficient funds, frozen account, not
+your account...). It stays `PENDING` only while account-service is unreachable, and a background
+job finishes it.
 
-Errors use the RFC 7807 `application/problem+json` format in both services: 400 validation,
-404 not found, 409 frozen account or concurrent update, 422 insufficient funds or reused idempotency key.
+Errors use the RFC 7807 `application/problem+json` format: 400 validation, 401 missing or invalid
+token, 403 not allowed, 404 not found, 409 frozen account or concurrent update, 422 insufficient
+funds or reused idempotency key.
 
 ## notification-service API
 
-| Method | Path | Description |
-|---|---|---|
-| GET | `/api/v1/notifications?accountId=` | The 50 latest notifications of an account, newest first |
+| Method | Path | Who | Description |
+|---|---|---|---|
+| GET | `/api/v1/notifications` | user | Your 50 latest notifications, newest first |
 
 It consumes `transfer-events`: a completed transfer notifies the sender and the receiver,
 a failed one notifies the sender with the reason.
+
+## Security
+
+- **Keycloak** issues the access tokens (OAuth2 / OpenID Connect, signed JWTs). Users log in on
+  Keycloak, never on the services, which never see a password.
+- **Gateway** (Spring Cloud Gateway, port 8080): the single public entry point. It rejects requests
+  without a valid token, routes the public APIs, does not route `/internal/**`, and handles CORS
+  for the web app.
+- **Each service is a resource server**: it checks the token again (defense in depth, in case
+  something bypasses the gateway) and maps Keycloak's realm roles (`realm_access.roles`) to Spring
+  roles. URL rules are in each `SecurityConfig`; ownership rules (your accounts, your transfers)
+  are in the service layer.
+- **Service to service**: transfer-service calls account-service with its *own* token, obtained
+  with the OAuth2 client credentials grant. Only that token has the `transfer-poster` role required
+  by `/internal/**`; the user's id is passed along and account-service checks that the user owns
+  the source account.
+- **Idempotency keys are per user**: the unique constraint is on (user, key), so users cannot
+  collide with or replay each other's requests.
 
 ## How a transfer stays correct
 

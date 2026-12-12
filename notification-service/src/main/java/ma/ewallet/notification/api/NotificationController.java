@@ -5,7 +5,8 @@ import ma.ewallet.notification.domain.NotificationType;
 import ma.ewallet.notification.service.NotificationService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
@@ -22,10 +23,10 @@ public class NotificationController {
         this.notificationService = notificationService;
     }
 
-    /** The 50 most recent notifications of an account, newest first. */
+    /** The caller's 50 most recent notifications, newest first. */
     @GetMapping
-    public List<NotificationResponse> listForAccount(@RequestParam UUID accountId) {
-        return notificationService.listForAccount(accountId).stream()
+    public List<NotificationResponse> listMine(@AuthenticationPrincipal Jwt jwt) {
+        return notificationService.listForUser(jwt.getSubject()).stream()
                 .map(NotificationResponse::from)
                 .toList();
     }

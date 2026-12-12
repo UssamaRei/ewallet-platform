@@ -14,6 +14,23 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/ewallet}
+      # transfer-service's own identity, used to call account-service (client credentials grant).
+      client:
+        registration:
+          account-service:
+            provider: keycloak
+            client-id: transfer-service
+            client-secret: ${TRANSFER_SERVICE_CLIENT_SECRET:transfer-service-dev-secret}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            # The token URL directly (not issuer-uri), so the service starts even if Keycloak is down.
+            token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8180/realms/ewallet/protocol/openid-connect/token}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
