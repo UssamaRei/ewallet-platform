@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import ma.ewallet.transfer.client.AccountClient;
 import ma.ewallet.transfer.client.PostingResult;
 import ma.ewallet.transfer.domain.OutboxEventRepository;
-import ma.ewallet.transfer.domain.TransferRepository;
 import ma.ewallet.transfer.domain.TransferStatus;
 import ma.ewallet.transfer.service.TransferResult;
 import ma.ewallet.transfer.service.TransferService;
@@ -69,9 +68,6 @@ class TransferFlowIntegrationTest {
     private TransferService transferService;
 
     @Autowired
-    private TransferRepository transfers;
-
-    @Autowired
     private OutboxEventRepository outbox;
 
     @Autowired
@@ -79,9 +75,9 @@ class TransferFlowIntegrationTest {
 
     @Test
     void completedTransferIsPublishedToKafka() throws Exception {
-        when(accountClient.post(any())).thenReturn(new PostingResult.Posted("MAD"));
+        when(accountClient.post(any())).thenReturn(new PostingResult.Posted("MAD", "user-2"));
 
-        TransferResult result = transferService.create(
+        TransferResult result = transferService.create("user-1",
                 "it-" + UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("75.00"));
         UUID transferId = result.transfer().getId();
 
@@ -90,19 +86,22 @@ class TransferFlowIntegrationTest {
         assertThat(event.get("eventType").asText()).isEqualTo("TransferCompleted");
         assertThat(event.get("amount").decimalValue()).isEqualByComparingTo("75.00");
         assertThat(event.get("currency").asText()).isEqualTo("MAD");
+        assertThat(event.get("initiatedBy").asText()).isEqualTo("user-1");
+        assertThat(event.get("targetOwnerId").asText()).isEqualTo("user-2");
         await().atMost(Duration.ofSeconds(10)).until(() -> outbox.countByPublishedAtIsNull() == 0);
     }
 
     @Test
     void concurrentRequestsWithTheSameKeyCreateOneTransfer() throws Exception {
-        when(accountClient.post(any())).thenReturn(new PostingResult.Posted("MAD"));
+        when(accountClient.post(any())).thenReturn(new PostingResult.Posted("MAD", "user-2"));
+        String user = "user-" + UUID.randomUUID();
         String key = "it-" + UUID.randomUUID();
         UUID source = UUID.randomUUID();
         UUID target = UUID.randomUUID();
 
         List<Callable<TransferResult>> requests = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
-            requests.add(() -> transferService.create(key, source, target, new BigDecimal("10.00")));
+            requests.add(() -> transferService.create(user, key, source, target, new BigDecimal("10.00")));
         }
         ExecutorService pool = Executors.newFixedThreadPool(5);
         List<UUID> returnedIds = new ArrayList<>();
@@ -121,7 +120,7 @@ class TransferFlowIntegrationTest {
 
         assertThat(created).isEqualTo(1);
         assertThat(returnedIds).containsOnly(returnedIds.get(0));
-        assertThat(transfers.findBySourceAccountIdOrTargetAccountIdOrderByCreatedAtDesc(source, source)).hasSize(1);
+        assertThat(transferService.listForUser(user)).hasSize(1);
     }
 
     private ConsumerRecord<String, String> awaitEventFor(UUID transferId) {
