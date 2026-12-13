@@ -1,0 +1,58 @@
+@let a = account();
+<article class="card account">
+  <header class="head">
+    <div>
+      <div class="muted small">Account</div>
+      <div class="mono">{{ a.accountNumber }}</div>
+    </div>
+    <app-status-badge [status]="a.status" />
+  </header>
+
+  <div class="balance">{{ a.balance | money: a.currency }}</div>
+
+  <div class="receive">
+    <span class="muted small">ID to receive money</span>
+    <span class="mono id" [title]="a.id">{{ a.id }}</span>
+    <button type="button" class="btn btn-ghost btn-sm" (click)="copyId()">
+      {{ copied() ? 'Copied' : 'Copy' }}
+    </button>
+  </div>
+
+  @if (a.status === 'ACTIVE') {
+    <form class="topup" [formGroup]="topUp" (ngSubmit)="deposit()">
+      <input
+        class="input"
+        type="number"
+        min="0.01"
+        step="0.01"
+        placeholder="Amount"
+        aria-label="Top-up amount"
+        formControlName="amount"
+      />
+      <button type="submit" class="btn" [disabled]="busy()">Top up</button>
+    </form>
+    @if (topUp.controls.amount.touched && topUp.controls.amount.invalid) {
+      <div class="field-error">Enter an amount of at least 0.01, with up to two decimals.</div>
+    }
+  }
+
+  @if (error(); as message) {
+    <div class="alert alert-error">{{ message }}</div>
+  }
+
+  <footer class="actions">
+    @if (a.status === 'ACTIVE') {
+      <button type="button" class="btn btn-danger btn-sm" [disabled]="busy()" (click)="freeze()">
+        Freeze
+      </button>
+    } @else if (a.status === 'FROZEN') {
+      @if (admin()) {
+        <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="activate()">
+          Reactivate
+        </button>
+      } @else {
+        <span class="muted small">Frozen: contact the back office to reactivate it.</span>
+      }
+    }
+  </footer>
+</article>
