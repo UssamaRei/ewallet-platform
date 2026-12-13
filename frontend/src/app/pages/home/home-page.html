@@ -1,0 +1,54 @@
+<section class="hero">
+  <div>
+    <h1>Send money in seconds, never twice.</h1>
+    <p class="lead">
+      A digital wallet built as Spring Boot microservices: accounts, idempotent transfers, Kafka
+      events and real-time notifications, secured with Keycloak.
+    </p>
+
+    @if (auth.unavailable()) {
+      <div class="alert alert-warning">
+        The login service is not reachable right now. Start Keycloak and reload the page.
+      </div>
+    } @else if (auth.user(); as user) {
+      <p>
+        Welcome back, <strong>{{ user.name }}</strong>.
+      </p>
+      <a routerLink="/accounts" class="btn">Go to my accounts</a>
+    } @else {
+      <div class="actions">
+        <button type="button" class="btn" (click)="auth.login()">Sign in</button>
+        <button type="button" class="btn btn-ghost" (click)="auth.register()">
+          Create an account
+        </button>
+      </div>
+      <p class="muted demo">
+        Demo users: <span class="mono">oussama</span> or <span class="mono">sara</span>, password
+        <span class="mono">demo123</span>.
+      </p>
+    }
+  </div>
+
+  <ul class="features">
+    <li class="card">
+      <h3>Exactly-once transfers</h3>
+      <p class="muted">
+        Every transfer carries an idempotency key: a retry or a double click never moves the money
+        twice.
+      </p>
+    </li>
+    <li class="card">
+      <h3>No overdraft, no lost update</h3>
+      <p class="muted">
+        Both accounts are locked in one database transaction, in a fixed order to avoid deadlocks.
+      </p>
+    </li>
+    <li class="card">
+      <h3>Events you can trust</h3>
+      <p class="muted">
+        A transactional outbox publishes each transfer to Kafka, and notifications are processed
+        once.
+      </p>
+    </li>
+  </ul>
+</section>

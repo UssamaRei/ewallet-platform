@@ -1,0 +1,28 @@
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a routerLink="/" class="brand"><span class="brand-mark">e</span>Wallet</a>
+
+    @if (auth.user(); as user) {
+      <nav class="nav">
+        <a routerLink="/accounts" routerLinkActive="active">Accounts</a>
+        <a routerLink="/transfers" routerLinkActive="active">Transfers</a>
+        <a routerLink="/notifications" routerLinkActive="active">Notifications</a>
+      </nav>
+      <div class="user">
+        <span class="user-name">{{ user.name }}</span>
+        @if (user.admin) {
+          <span class="badge badge-info">Admin</span>
+        }
+        <button type="button" class="btn btn-ghost" (click)="auth.logout()">Sign out</button>
+      </div>
+    }
+  </div>
+</header>
+
+<main class="container">
+  <router-outlet />
+</main>
+
+<footer class="container footer">
+  Portfolio project · Spring Boot microservices, Kafka, Keycloak and Angular
+</footer>
