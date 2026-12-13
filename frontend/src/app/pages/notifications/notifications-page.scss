@@ -1,0 +1,56 @@
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem 1.25rem;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding-block: 0.9rem;
+    border-bottom: 1px solid var(--border);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-weight: 700;
+
+  &.TRANSFER_SENT {
+    color: var(--info);
+    background: #dbeafe;
+  }
+
+  &.TRANSFER_RECEIVED {
+    color: var(--success);
+    background: #dcfce7;
+  }
+
+  &.TRANSFER_FAILED {
+    color: var(--danger);
+    background: #fee2e2;
+  }
+}
+
+.message {
+  flex: 1;
+}
+
+time {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.empty {
+  justify-content: center;
+  color: var(--muted);
+}

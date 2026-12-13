@@ -5,6 +5,10 @@ and get notified. Built with Java 21, Spring Boot, Angular, Kafka and Keycloak, 
 
 > Work in progress, built stage by stage (see the roadmap below).
 
+| My accounts | Transfers |
+|---|---|
+| ![Accounts page](docs/screenshots/accounts.jpg) | ![Transfers page](docs/screenshots/transfers.jpg) |
+
 ## Architecture (target)
 
 ```
@@ -29,13 +33,13 @@ and get notified. Built with Java 21, Spring Boot, Angular, Kafka and Keycloak, 
 - [x] **Stage 2**: transfer-service (idempotent transfers, outbox, Kafka events)
 - [x] **Stage 3**: notification-service (Kafka consumer)
 - [x] **Stage 4**: API gateway + Keycloak security
-- [ ] **Stage 5**: Angular front end
+- [x] **Stage 5**: Angular front end
 - [ ] **Stage 6**: Docker images, GitHub Actions CI, Prometheus/Grafana
 - [ ] **Stage 7**: Kubernetes deployment (k3d locally, then a free cloud VM)
 
 ## Run locally
 
-Requirements: Java 21, Maven 3.9+, Docker Desktop.
+Requirements: Java 21, Maven 3.9+, Docker Desktop, Node.js 22.12+.
 
 ```bash
 # 1. Start PostgreSQL, Kafka and Keycloak (Keycloak takes ~30 s to start)
@@ -49,7 +53,14 @@ mvn -pl account-service spring-boot:run       # http://localhost:8081
 mvn -pl transfer-service spring-boot:run      # http://localhost:8082
 mvn -pl notification-service spring-boot:run  # http://localhost:8083
 mvn -pl gateway spring-boot:run               # http://localhost:8080  <- the only public entry point
+
+# 4. Start the web app
+cd frontend
+npm ci
+npm start                                     # http://localhost:4200
 ```
+
+Open http://localhost:4200, click **Sign in** and log in as a demo user below.
 
 API docs: `/swagger-ui.html` on each service port. Keycloak admin console: http://localhost:8180
 (admin / admin).
@@ -67,9 +78,9 @@ API docs: `/swagger-ui.html` on each service port. Keycloak admin console: http:
 | `backoffice` | `demo123` | user, admin |
 
 They are imported from `infra/keycloak/ewallet-realm.json`, with the `ewallet-web` client
-(the future Angular app) and the `transfer-service` client (service-to-service calls).
+(the Angular app) and the `transfer-service` client (service-to-service calls).
 
-### Try it
+### Try it with curl
 
 Every call goes through the gateway with a Keycloak access token.
 
@@ -137,6 +148,30 @@ funds or reused idempotency key.
 
 It consumes `transfer-events`: a completed transfer notifies the sender and the receiver,
 a failed one notifies the sender with the reason.
+
+## Front end (Angular)
+
+`frontend/` is an Angular 21 single-page app: standalone components, signals, reactive forms,
+lazy-loaded pages and no UI library (plain SCSS).
+
+- **Login**: the `keycloak-js` adapter runs the OpenID Connect authorization code flow with PKCE.
+  The password is typed on Keycloak's page, never in the app. At startup a quick redirect to
+  Keycloak (`check-sso`) restores an existing session without asking to log in again.
+- **Calls**: an HTTP interceptor refreshes the access token when it is about to expire and adds
+  it to requests to the gateway, and only to the gateway, so the token never leaks to another host.
+  A route guard sends visitors to the login page, then back to the page they wanted.
+- **Pages**: accounts (open, top up, freeze, copy the ID to receive money; reactivate for admins),
+  transfers (send money, history of sent and received transfers) and notifications.
+- **Idempotency in the UI**: the send form creates an `Idempotency-Key` for each transfer. It is
+  kept if the same transfer is submitted again (after a timeout, for example), so the retry cannot
+  pay twice, and renewed as soon as the amount or the receiver changes.
+- **Errors**: the RFC 7807 `detail` of the services is shown to the user.
+
+```bash
+cd frontend
+npm test          # unit tests (Vitest)
+npm run build     # production build in dist/
+```
 
 ## Security
 

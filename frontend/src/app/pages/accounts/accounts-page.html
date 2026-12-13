@@ -1,0 +1,36 @@
+<div class="page-header">
+  <div>
+    <h1>My accounts</h1>
+    @if (accounts().length) {
+      <p>
+        Total balance: <strong>{{ totalMad() | money: 'MAD' }}</strong>
+      </p>
+    }
+  </div>
+  <button type="button" class="btn" [disabled]="opening()" (click)="open()">
+    + Open an account
+  </button>
+</div>
+
+@if (error(); as message) {
+  <div class="alert alert-error">{{ message }}</div>
+}
+
+@if (loading()) {
+  <p class="muted">Loading your accounts…</p>
+} @else {
+  <div class="grid">
+    @for (account of accounts(); track account.id) {
+      <app-account-card
+        [account]="account"
+        [admin]="auth.user()?.admin ?? false"
+        (changed)="replace($event)"
+      />
+    } @empty {
+      <div class="card empty">
+        <h3>No account yet</h3>
+        <p>Open your first wallet account in MAD, then top it up to start sending money.</p>
+      </div>
+    }
+  </div>
+}
