@@ -1,0 +1,65 @@
+<div class="page-header">
+  <div>
+    <h1>Transfers</h1>
+    <p>Send money to any wallet account and follow what you sent and received.</p>
+  </div>
+</div>
+
+@if (error(); as message) {
+  <div class="alert alert-error">{{ message }}</div>
+}
+
+<div class="layout">
+  <app-send-money-form [accounts]="accounts()" (sent)="load()" />
+
+  <section class="card">
+    <div class="history-head">
+      <h2>History</h2>
+      <button type="button" class="btn btn-ghost btn-sm" (click)="load()">Refresh</button>
+    </div>
+
+    @if (loading()) {
+      <p class="muted">Loading…</p>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Details</th>
+              <th>Status</th>
+              <th class="amount">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.transfer.id) {
+              <tr>
+                <td class="muted date">{{ row.transfer.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>
+                  {{ row.direction === 'sent' ? 'To' : 'From' }}
+                  <span class="mono">{{ row.counterparty }}</span>
+                  @if (row.transfer.failureReason) {
+                    <div class="reason">{{ row.transfer.failureReason }}</div>
+                  }
+                </td>
+                <td><app-status-badge [status]="row.transfer.status" /></td>
+                <td
+                  class="amount"
+                  [class.positive]="row.direction === 'received'"
+                  [class.failed]="row.transfer.status === 'FAILED'"
+                >
+                  {{ row.direction === 'received' ? '+' : '−'
+                  }}{{ row.transfer.amount | money: row.transfer.currency }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="empty">No transfer yet.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</div>

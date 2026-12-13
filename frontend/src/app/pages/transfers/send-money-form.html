@@ -1,0 +1,72 @@
+<form class="card" [formGroup]="form" (ngSubmit)="submit()">
+  <h2>Send money</h2>
+
+  <div class="field">
+    <label for="source">From</label>
+    <select id="source" class="input" formControlName="sourceAccountId">
+      @for (account of activeAccounts(); track account.id) {
+        <option [value]="account.id">
+          {{ account.accountNumber }} · {{ account.balance | money: account.currency }}
+        </option>
+      } @empty {
+        <option value="" disabled>No active account</option>
+      }
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="target">To (account ID)</label>
+    <input
+      id="target"
+      class="input mono"
+      formControlName="targetAccountId"
+      placeholder="Receiver's account ID"
+      autocomplete="off"
+    />
+    @if (form.controls.targetAccountId.touched && form.controls.targetAccountId.invalid) {
+      <span class="field-error"
+        >Paste the receiver's account ID (shown on their Accounts page).</span
+      >
+    } @else if (form.hasError('sameAccount')) {
+      <span class="field-error">Choose a different account than the one you send from.</span>
+    }
+  </div>
+
+  <div class="field">
+    <label for="amount">Amount</label>
+    <input
+      id="amount"
+      class="input"
+      type="number"
+      min="0.01"
+      step="0.01"
+      formControlName="amount"
+    />
+    @if (form.controls.amount.touched && form.controls.amount.invalid) {
+      <span class="field-error">Enter an amount of at least 0.01, with up to two decimals.</span>
+    }
+  </div>
+
+  @if (error(); as message) {
+    <div class="alert alert-error">{{ message }}</div>
+  }
+  @if (result(); as transfer) {
+    @switch (transfer.status) {
+      @case ('COMPLETED') {
+        <div class="alert alert-success">
+          Sent {{ transfer.amount | money: transfer.currency }}.
+        </div>
+      }
+      @case ('FAILED') {
+        <div class="alert alert-error">Transfer failed: {{ transfer.failureReason }}</div>
+      }
+      @default {
+        <div class="alert alert-warning">Transfer accepted. It will complete in a few moments.</div>
+      }
+    }
+  }
+
+  <button type="submit" class="btn" [disabled]="sending() || !activeAccounts().length">
+    {{ sending() ? 'Sending…' : 'Send' }}
+  </button>
+</form>

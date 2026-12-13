@@ -1,0 +1,31 @@
+.layout {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 1.25rem;
+  align-items: start;
+
+  @media (max-width: 900px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.reason {
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
+.date {
+  white-space: nowrap;
+}
+
+/* No money moved: shown, but not as a debit. */
+.failed {
+  color: var(--muted);
+  text-decoration: line-through;
+}

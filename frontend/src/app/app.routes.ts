@@ -10,5 +10,18 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/accounts/accounts-page').then((m) => m.AccountsPage),
     title: 'My accounts · eWallet',
   },
+  {
+    path: 'transfers',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/transfers/transfers-page').then((m) => m.TransfersPage),
+    title: 'Transfers · eWallet',
+  },
+  {
+    path: 'notifications',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/notifications/notifications-page').then((m) => m.NotificationsPage),
+    title: 'Notifications · eWallet',
+  },
   { path: '**', redirectTo: '' },
 ];

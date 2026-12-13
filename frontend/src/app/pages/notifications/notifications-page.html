@@ -1,0 +1,27 @@
+<div class="page-header">
+  <div>
+    <h1>Notifications</h1>
+    <p>Built from the transfer events published to Kafka.</p>
+  </div>
+  <button type="button" class="btn btn-ghost" (click)="load()">Refresh</button>
+</div>
+
+@if (error(); as message) {
+  <div class="alert alert-error">{{ message }}</div>
+}
+
+@if (loading()) {
+  <p class="muted">Loading…</p>
+} @else {
+  <ul class="card list">
+    @for (notification of notifications(); track notification.id) {
+      <li>
+        <span class="icon" [class]="notification.type">{{ icons[notification.type] }}</span>
+        <span class="message">{{ notification.message }}</span>
+        <time class="muted">{{ notification.createdAt | date: 'dd/MM/yyyy HH:mm' }}</time>
+      </li>
+    } @empty {
+      <li class="empty">No notification yet. Send or receive money to get one.</li>
+    }
+  </ul>
+}
